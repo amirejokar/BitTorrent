@@ -58,24 +58,46 @@ class PiecesManager:
                     f.truncate(ln)
 
     def add_block(self, index: int, begin: int, block: bytes) -> int:
+        """Add a block to a piece and validate if complete.
+        
+        Args:
+            index: Piece index
+            begin: Offset within piece
+            block: Block data
+            
+        Returns:
+            Number of new bytes added
+        """
         with self.lock:
+            # Skip if we already have this piece
             if self.have[index]:
                 return 0
+                
             buf = self.buffers[index]
             got = self.got_maps[index]
             req = self.requested_maps[index]
             piece_len = len(buf)
+            
+            # Validate input
             if begin >= piece_len:
                 return 0
-            end = min(begin + len(block), piece_len)
+            if begin + len(block) > piece_len:
+                return 0
+                
+            # Add the block
+            end = begin + len(block)
             newly = 0
-            buf[begin:end] = block[:end - begin]
+            buf[begin:end] = block
+            
+            # Update maps
             for i in range(begin, end):
                 if got[i] == 0:
                     got[i] = 1
                     newly += 1
-                if i < len(req) and req[i] != 0.0:
-                    req[i] = 0.0
+                if i < len(req):
+                    req[i] = 0.0  # Clear reservation
+                    
+            # Update received count
             if newly:
                 self.received_counts[index] += newly
             # full piec
